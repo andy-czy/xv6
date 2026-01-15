@@ -106,3 +106,13 @@ sys_trace(void)
   myproc()->mask = mask;
   return 0;
 }
+
+uint64
+sys_sysinfo(void)
+{
+  uint64 p;
+  if (argaddr(0, &p)) {
+    return -1;
+  }
+  return read_sysinfo(p);
+}

@@ -1,5 +1,6 @@
 struct stat;
 struct rtcdate;
+struct sysinfo;
 
 // system calls
 int fork(void);
@@ -26,7 +27,7 @@ int uptime(void);
 
 // add a prototype for new syscalls
 int trace(int);
-int sysinfo(void*);
+int sysinfo(struct sysinfo *);
 
 // ulib.c
 int stat(const char*, struct stat*);
