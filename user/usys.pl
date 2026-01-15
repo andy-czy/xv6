@@ -36,3 +36,7 @@ entry("getpid");
 entry("sbrk");
 entry("sleep");
 entry("uptime");
+
+# add a stub for new syscalls
+entry("trace");
+entry("sysinfo");
