@@ -43,8 +43,8 @@ find(char *path, char *name)
 
     case T_DIR:
         if(strlen(path) + 1 + DIRSIZ + 1 > sizeof buf){
-        printf("find: path too long\n");
-        break;
+            printf("find: path too long\n");
+            break;
         }
         strcpy(buf, path);
         p = buf+strlen(buf);
