@@ -209,12 +209,15 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
 
 void
 proc_freekpagetable(pagetable_t pagetable) {
-  // vmprint(pagetable);
-  // uvmunmap(pagetable, TRAMPOLINE, 1, 0);
-  // uvmunmap(pagetable, TRAPFRAME, 1, 0);
+  pagetable_t pagetable_to_free = (pagetable_t)PTE2PA(pagetable[0]);
   for (int i = 0; i < 512; i++) {
-    pagetable[i] = 0;
+    pte_t pte = pagetable_to_free[i];
+    if (pte & PTE_V) {
+      pagetable_t child_pagetable = (pagetable_t)PTE2PA(pte);
+      kfree((void *)child_pagetable);
+    }
   }
+  kfree((void *)pagetable_to_free);
   kfree((void *)pagetable);
 }
 
@@ -244,6 +247,8 @@ userinit(void)
   uvminit(p->pagetable, initcode, sizeof(initcode));
   p->sz = PGSIZE;
 
+  copypage(p->pagetable, p->kpagetable, 0, p->sz);
+
   // prepare for the very first "return" from kernel to user.
   p->trapframe->epc = 0;      // user program counter
   p->trapframe->sp = PGSIZE;  // user stack pointer
@@ -265,12 +270,18 @@ growproc(int n)
   struct proc *p = myproc();
 
   sz = p->sz;
+  if (PGROUNDUP(sz + n) >= PLIC) {
+    return -1;
+  }
+
   if(n > 0){
     if((sz = uvmalloc(p->pagetable, sz, sz + n)) == 0) {
       return -1;
     }
+    copypage(p->pagetable, p->kpagetable, p->sz, sz);
   } else if(n < 0){
     sz = uvmdealloc(p->pagetable, sz, sz + n);
+    copypage(p->pagetable, p->kpagetable, sz, p->sz);
   }
   p->sz = sz;
   return 0;
@@ -297,6 +308,7 @@ fork(void)
     return -1;
   }
   np->sz = p->sz;
+  copypage(np->pagetable, np->kpagetable, 0, np->sz);
 
   np->parent = p;
 

@@ -1,0 +1,26 @@
+page table 0x0000000087f64000
+..0: pte 0x0000000021fd8001 pa 0x0000000087f60000
+.. ..0: pte 0x0000000021fd7c01 pa 0x0000000087f5f000
+.. .. ..0: pte 0x0000000021fd841f pa 0x0000000087f61000
+.. .. ..1: pte 0x0000000021fd780f pa 0x0000000087f5e000
+.. .. ..2: pte 0x0000000021fd741f pa 0x0000000087f5d000
+..255: pte 0x0000000021fd8c01 pa 0x0000000087f63000
+.. ..511: pte 0x0000000021fd8801 pa 0x0000000087f62000
+.. .. ..510: pte 0x0000000021fdcc07 pa 0x0000000087f73000
+.. .. ..511: pte 0x0000000020001c0b pa 0x0000000080007000
+
+1. page 0 contains the process's code and data
+2. page 2 contains the process's stack
+3. in user mode, the process cannot r/w page 1 (it's the guard page with PTE_U=0)
+
+4. if the result of srcva + len overflows, copyin can touch kernel text and data (e.g. srcva = 0x100, len = 0x10000000000000000 - 0x1)
+
+
+* Important note for this lab:
+In part 2 and part 3 of this lab, each process need to have a copy of kernel page table and 
+copy its user addresses mapping to the lower space (below PLIC) of kernel page table.
+
+When creating the kernel page copy, we can directly copy ptes from the global kernel page table,
+however, the lower entries should not be copied, since each process has different user address mappings.
+
+We used sort of a mixed method here, create the first level-1 page and copy all other entries (as shown in kvmcreate).
