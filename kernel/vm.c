@@ -47,6 +47,22 @@ kvminit()
   kvmmap(TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);
 }
 
+pagetable_t
+kvmcreate()
+{
+  pagetable_t kpagetable = (pagetable_t) kalloc();
+  if (kpagetable == 0) {
+    return 0;
+  }
+  memset(kpagetable, 0, PGSIZE);
+
+  for (int i = 0; i < 512; i++) {
+    kpagetable[i] = kernel_pagetable[i];
+  }
+
+  return kpagetable;
+}
+
 // Switch h/w page table register to the kernel's page table,
 // and enable paging.
 void
@@ -120,6 +136,8 @@ kvmmap(uint64 va, uint64 pa, uint64 sz, int perm)
   if(mappages(kernel_pagetable, va, sz, pa, perm) != 0)
     panic("kvmmap");
 }
+
+
 
 // translate a kernel virtual address to
 // a physical address. only needed for
