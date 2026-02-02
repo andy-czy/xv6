@@ -1,0 +1,11 @@
+1. a1 and a2 hold arguments to functions. register a2 holds 13 for calling printf.
+
+2. there isn't a call to f or g. the compiler directly stores the result 12 in register a1.
+
+3. printf is located at address 0x640
+
+4. just after jalr to printf, ra has value 0x38 (0x640 - 1544 = 0x38)
+
+5. the output is He110 World. If big-endian, i should be changed to 0x726c6400 (00 is important to end %s). 57616 doesn't need to be changed.
+
+6. y is whatever value stored in a2.
