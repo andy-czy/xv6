@@ -69,9 +69,12 @@ usertrap(void)
     char *mem;
     uint64 va = r_stval();
     mem = kalloc();
-    if (mem) {
-      memset(mem, 0, PGSIZE);
-      mappages(p->pagetable, va, PGSIZE, (uint64)mem, PTE_W|PTE_X|PTE_R|PTE_U);
+    if (mem == 0) {
+      p->killed = 1;
+    }
+    memset(mem, 0, PGSIZE);
+    if (mappages(p->pagetable, PGROUNDDOWN(va), PGSIZE, (uint64)mem, PTE_W|PTE_R|PTE_U) != 0) {
+      p->killed = 1;
     }
 
   } else if ((which_dev = devintr()) != 0){
