@@ -65,7 +65,16 @@ usertrap(void)
     intr_on();
 
     syscall();
-  } else if((which_dev = devintr()) != 0){
+  } else if ((r_scause() == 13 || r_scause() == 15) && r_stval() <= p->sz) {
+    char *mem;
+    uint64 va = r_stval();
+    mem = kalloc();
+    if (mem) {
+      memset(mem, 0, PGSIZE);
+      mappages(p->pagetable, va, PGSIZE, (uint64)mem, PTE_W|PTE_X|PTE_R|PTE_U);
+    }
+
+  } else if ((which_dev = devintr()) != 0){
     // ok
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
