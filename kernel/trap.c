@@ -65,9 +65,12 @@ usertrap(void)
     intr_on();
 
     syscall();
-  } else if ((r_scause() == 13 || r_scause() == 15) && r_stval() <= p->sz) {
+  } else if ((r_scause() == 13 || r_scause() == 15) && r_stval() <= p->sz && r_stval() >= p->trapframe->sp) {
     char *mem;
     uint64 va = r_stval();
+
+    // printf("stval: %p, stacktop: %p\n", va, p->trapframe->sp);
+
     mem = kalloc();
     if (mem == 0) {
       p->killed = 1;
@@ -78,7 +81,6 @@ usertrap(void)
         p->killed = 1;
       }
     }
-
   } else if ((which_dev = devintr()) != 0){
     // ok
   } else {

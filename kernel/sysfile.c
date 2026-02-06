@@ -72,9 +72,38 @@ sys_read(void)
   struct file *f;
   int n;
   uint64 p;
+  struct proc *proc;
+  int size = 0;
+  int first = 1;
 
   if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argaddr(1, &p) < 0)
     return -1;
+
+  proc = myproc();
+  if (p <= proc->sz && p > proc->trapframe->sp && walkaddr(proc->pagetable, p) == 0) {
+    char *mem;
+    while (size < n) {
+      mem = kalloc();
+      if (mem == 0) {
+        proc->killed = 1;
+        return -1;
+      } else {
+        memset(mem, 0, PGSIZE);
+        if (mappages(proc->pagetable, PGROUNDDOWN(p), PGSIZE, (uint64)mem, PTE_W|PTE_R|PTE_U) != 0) {
+          kfree(mem);
+          proc->killed = 1;
+          return -1;
+        }
+      }
+      if (first == 1) {
+        size += PGSIZE - (PGROUNDUP(p) - p);
+        first = 0;
+      } else {
+        size += PGSIZE;
+      }
+    }
+  }
+  
   return fileread(f, p, n);
 }
 
@@ -84,9 +113,37 @@ sys_write(void)
   struct file *f;
   int n;
   uint64 p;
+  struct proc *proc;
+  int size = 0;
+  int first = 1;
 
   if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argaddr(1, &p) < 0)
     return -1;
+
+  proc = myproc();
+  if (p <= proc->sz && p > proc->trapframe->sp && walkaddr(proc->pagetable, p) == 0) {
+    char *mem;
+    while (size < n) {
+      mem = kalloc();
+      if (mem == 0) {
+        proc->killed = 1;
+        return -1;
+      } else {
+        memset(mem, 0, PGSIZE);
+        if (mappages(proc->pagetable, PGROUNDDOWN(p), PGSIZE, (uint64)mem, PTE_W|PTE_R|PTE_U) != 0) {
+          kfree(mem);
+          proc->killed = 1;
+          return -1;
+        }
+      }
+      if (first == 1) {
+        size += PGSIZE - (PGROUNDUP(p) - p);
+        first = 0;
+      } else {
+        size += PGSIZE;
+      }
+    }
+  }
 
   return filewrite(f, p, n);
 }
@@ -464,6 +521,23 @@ sys_pipe(void)
 
   if(argaddr(0, &fdarray) < 0)
     return -1;
+  
+  if (fdarray <= p->sz && fdarray > p->trapframe->sp && walkaddr(p->pagetable, fdarray) == 0) {
+    char *mem;
+    mem = kalloc();
+    if (mem == 0) {
+      p->killed = 1;
+      return -1;
+    } else {
+      memset(mem, 0, PGSIZE);
+      if (mappages(p->pagetable, PGROUNDDOWN(fdarray), PGSIZE, (uint64)mem, PTE_W|PTE_R|PTE_U) != 0) {
+        kfree(mem);
+        p->killed = 1;
+        return -1;
+      }
+    }
+  }
+
   if(pipealloc(&rf, &wf) < 0)
     return -1;
   fd0 = -1;
