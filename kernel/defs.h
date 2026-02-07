@@ -171,6 +171,12 @@ uint64          walkaddr(pagetable_t, uint64);
 int             copyout(pagetable_t, uint64, char *, uint64);
 int             copyin(pagetable_t, char *, uint64, uint64);
 int             copyinstr(pagetable_t, char *, uint64, uint64);
+int             uvmcow(pagetable_t, pagetable_t, uint64);
+int             check_cow_bit(pagetable_t, uint64);
+int             handle_cow(pagetable_t pagetable, uint64);
+void            kup(uint64);
+int             kdown(uint64);
+int             kget(uint64);
 
 // plic.c
 void            plicinit(void);

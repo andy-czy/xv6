@@ -5,6 +5,8 @@
 #include "riscv.h"
 #include "defs.h"
 #include "fs.h"
+#include "spinlock.h"
+#include "proc.h"
 
 /*
  * the kernel's page table.
@@ -14,6 +16,8 @@ pagetable_t kernel_pagetable;
 extern char etext[];  // kernel.ld sets this to end of kernel code.
 
 extern char trampoline[]; // trampoline.S
+
+extern int cow_count[];
 
 /*
  * create a direct-map page table for the kernel.
@@ -156,8 +160,8 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
   for(;;){
     if((pte = walk(pagetable, a, 1)) == 0)
       return -1;
-    if(*pte & PTE_V)
-      panic("remap");
+    // if(*pte & PTE_V)
+    //   panic("remap");
     *pte = PA2PTE(pa) | perm | PTE_V;
     if(a == last)
       break;
@@ -335,6 +339,81 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   return -1;
 }
 
+int
+uvmcow(pagetable_t old, pagetable_t new, uint64 sz)
+{
+  pte_t *pte;
+  uint64 i, pa;
+  uint flags;
+
+  for (i = 0; i < sz; i += PGSIZE) {
+    if((pte = walk(old, i, 0)) == 0)
+      panic("uvmcopy: pte should exist");
+    if((*pte & PTE_V) == 0)
+      panic("uvmcopy: page not present");
+    if (*pte & PTE_W) {
+      *pte &= ~PTE_W;
+      *pte |= PTE_C;
+    }
+    pa = PTE2PA(*pte);
+    flags = PTE_FLAGS(*pte);
+    kup(pa);
+    if (mappages(new, i, PGSIZE, pa, flags) != 0) {
+      kdown(pa);
+      return -1;
+    }
+
+  }
+  return 0;
+}
+
+int
+check_cow_bit(pagetable_t pagetable, uint64 va)
+{
+  pte_t *pte;
+  if ((pte = walk(pagetable, va, 0)) == 0) {
+    return 0;
+  }
+  if (*pte & PTE_C) {
+    if (!(*pte & PTE_V) || (*pte & PTE_W)) {
+      panic("wrong handling with flags\n");
+    }
+    return 1;
+  }
+  return 0;
+}
+
+int
+handle_cow(pagetable_t pagetable, uint64 va)
+{
+  char *mem;
+  pte_t *pte;
+  uint64 pa;
+  uint flags;
+
+  pte = walk(pagetable, va, 0);
+  pa = PTE2PA(*pte);
+  if (kget(pa) == 1) {
+    *pte &= ~PTE_C;
+    *pte |= PTE_W;
+    return 0;
+  }
+  mem = kalloc();
+  if (mem == 0) {
+    return -1;
+  }
+  memmove(mem, (char *)pa, PGSIZE);
+  flags = PTE_FLAGS(*pte);
+  flags |= PTE_W;
+  flags &= ~PTE_C;
+  if (mappages(pagetable, PGROUNDDOWN(va), PGSIZE, (uint64)mem, flags) != 0) {
+    kfree(mem);
+    return -1;
+  }
+  kfree((void *)pa);
+  return 0;
+}
+
 // mark a PTE invalid for user access.
 // used by exec for the user stack guard page.
 void
@@ -355,12 +434,28 @@ int
 copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 {
   uint64 n, va0, pa0;
+  pte_t *pte;
 
   while(len > 0){
     va0 = PGROUNDDOWN(dstva);
-    pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0)
+    if (va0 >= MAXVA)
       return -1;
+    pte = walk(pagetable, va0, 0);
+    if (pte != 0 && (*pte & PTE_V) && (*pte & PTE_U)) {
+      if (*pte & PTE_C) {
+        // printf("handle copyout\n");
+        if (handle_cow(pagetable, va0) < 0) {
+          myproc()->killed = 1;
+          return -1;
+        }
+        pte = walk(pagetable, va0, 0);
+      }
+      pa0 = PTE2PA(*pte);
+    } else {
+      return -1;
+    }
+    // if(pa0 == 0)
+    //   return -1;
     n = PGSIZE - (dstva - va0);
     if(n > len)
       n = len;

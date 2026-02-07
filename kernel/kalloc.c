@@ -23,10 +23,56 @@ struct {
   struct run *freelist;
 } kmem;
 
+int cow_count[COW_COUNT_SIZE];
+
+void
+kup(uint64 pa)
+{
+  if (PAGETOIDX(pa) >= COW_COUNT_SIZE) {
+    printf("kup pa: %p\n", pa);
+    panic("pa too large\n");
+  }
+  acquire(&kmem.lock);
+  cow_count[PAGETOIDX(pa)]++;
+  release(&kmem.lock);
+}
+
+int
+kdown(uint64 pa)
+{
+  int count;
+  if (PAGETOIDX(pa) >= COW_COUNT_SIZE) {
+    printf("kdown pa: %p\n", pa);
+    panic("pa too large\n");
+  }
+  acquire(&kmem.lock);
+  cow_count[PAGETOIDX(pa)]--;
+  count = cow_count[PAGETOIDX(pa)];
+  release(&kmem.lock);
+  return count;
+}
+
+int
+kget(uint64 pa)
+{
+  int count;
+  if (PAGETOIDX(pa) >= COW_COUNT_SIZE) {
+    printf("kget pa: %p\n", pa);
+    panic("pa too large\n");
+  }
+  acquire(&kmem.lock);
+  count = cow_count[PAGETOIDX(pa)];
+  release(&kmem.lock);
+  return count;
+}
+
 void
 kinit()
 {
   initlock(&kmem.lock, "kmem");
+  for (int i = 0; i < COW_COUNT_SIZE; i++) {
+    cow_count[i] = 1;
+  }
   freerange(end, (void*)PHYSTOP);
 }
 
@@ -51,6 +97,17 @@ kfree(void *pa)
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
+  // acquire(&kmem.lock);
+  // if (cow_count[PAGETOIDX(pa)] > 1) {
+  //   cow_count[PAGETOIDX(pa)]--;
+  //   release(&kmem.lock);
+  //   return;
+  // }
+  // cow_count[PAGETOIDX(pa)] = 0;
+  // release(&kmem.lock);
+  if (kdown((uint64)pa) > 0) {
+    return;
+  }
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
 
@@ -76,7 +133,12 @@ kalloc(void)
     kmem.freelist = r->next;
   release(&kmem.lock);
 
-  if(r)
+  if(r) {
     memset((char*)r, 5, PGSIZE); // fill with junk
+    if ((uint64)r < (uint64)end) {
+      printf("r: %p\n", r);
+    }
+    kup((uint64)r);
+  }
   return (void*)r;
 }
