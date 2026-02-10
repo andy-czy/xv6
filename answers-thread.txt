@@ -1,0 +1,1 @@
+because two threads are inserting to a linked list at the same time, causing race condition and lose keys
